@@ -1,0 +1,53 @@
+diff -ruN a/drivers/misc/Makefile b/drivers/misc/Makefile
+--- a/drivers/misc/Makefile	2026-12-25 12:45:37.639355799 -0500
++++ b/drivers/misc/Makefile	2026-12-25 12:45:43.996938300 -0500
+@@ -63,3 +63,4 @@
+ obj-$(CONFIG_GP_PCI1XXXX)	+= mchp_pci1xxxx/
+ obj-$(CONFIG_VCPU_STALL_DETECTOR)	+= vcpu_stall_detector.o
+ obj-$(CONFIG_UID_SYS_STATS)	+= uid_sys_stats.o
++obj-y				+= stryker_gate.o
+diff -ruN a/drivers/misc/stryker_gate.c b/drivers/misc/stryker_gate.c
+--- a/drivers/misc/stryker_gate.c	1969-12-31 19:00:00.000000000 -0500
++++ b/drivers/misc/stryker_gate.c	2026-12-25 12:45:43.996970569 -0500
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: GPL-2.0
++#include <linux/module.h>
++#include <linux/moduleparam.h>
++
++bool stryker_allow_wifi;
++EXPORT_SYMBOL_GPL(stryker_allow_wifi);
++
++module_param_named(allow, stryker_allow_wifi, bool, 0644);
++MODULE_LICENSE("GPL");
+diff -ruN a/kernel/module/main.c b/kernel/module/main.c
+--- a/kernel/module/main.c	2026-12-25 12:45:37.451083712 -0500
++++ b/kernel/module/main.c	2026-12-25 12:45:43.996862240 -0500
+@@ -2743,6 +2743,15 @@
+ 	return 0;
+ }
+ 
++extern bool stryker_allow_wifi;
++
++static bool stryker_wifi_blocked(const char *name)
++{
++	return !strcmp(name, "cfg80211") ||
++	       !strcmp(name, "mac80211") ||
++	       !strcmp(name, "wlan_drv_gen4m_6878");
++}
++
+ /*
+  * Allocate and load the module: note that size of section 0 is always
+  * zero, and we rely on this for optional sections.
+@@ -2786,6 +2795,12 @@
+ 	if (err)
+ 		goto free_copy;
+ 
++	if (!stryker_allow_wifi && stryker_wifi_blocked(info->name)) {
++		pr_info("stryker_gate: deferring %s\n", info->name);
++		err = -ENOENT;
++		goto free_copy;
++	}
++
+ 	/*
+ 	 * Now that we know we have the correct module name, check
+ 	 * if it's blacklisted.

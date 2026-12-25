@@ -1,0 +1,97 @@
+name: "Stryker Gate 6.1.187 (KSUNEXT+SUSFS)"
+
+on:
+  push:
+    branches:
+      - stryker-6.1.187-gate
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+  IS_MAKE: "false"
+  KERNEL_VERSION: "6.1"
+  KERNEL_BRANCH_OVERRIDE: "luminaire"
+  KERNEL_VARIANT: "KSUNEXT"
+  SUSFS_ENABLED: "true"
+  BUILD_SYSTEM: "Kleaf - AOSP"
+  LTO_MODE: "THIN"
+  RUN_MODE: "Build"
+  DRY_RUN: "false"
+  LOCALVERSION_OVERRIDE: "-Luminaire"
+  BUILD_IDENTITY_OVERRIDE: "chainonyourdoor@LuminaireCI"
+  ADDONS: "rekernel,droidspaces,ntsync,lz4zstd,lz4kd"
+  KSUNEXT_SUSFS_FORK_REF: "1e4eafda8c1154ed0a769627fbdc9ef8af20ce3b"
+  SUSFS_KSUNEXT_REF: "d0683e19e8dc9b98649b552d9f3e8831f7c0c428"
+  CANDIDATE_KSUNEXT_SUSFS_FORK: "false"
+  CANDIDATE_SUSFS_KSUNEXT: "false"
+  USE_KERNEL_CACHE: "false"
+  USE_AK3_CACHE: "false"
+  USE_CLANG_CACHE: "false"
+  CACHE_REFRESHED: "false"
+  MODULE_BYPASS_ENABLED: "true"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: "Checkout builder"
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: "Install repo tool and git identity"
+        run: |
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /tmp/repo
+          sudo install -m 0755 /tmp/repo /usr/local/bin/repo
+          git config --global user.name "Luminaire CI"
+          git config --global user.email "luminaire-ci@users.noreply.github.com"
+
+      - name: "Free disk space"
+        run: |
+          sudo mv /usr/share/dotnet        /var/tmp/_trash_dotnet        2>/dev/null || true
+          sudo mv /usr/local/lib/android   /var/tmp/_trash_android       2>/dev/null || true
+          sudo mv /opt/ghc                 /var/tmp/_trash_ghc           2>/dev/null || true
+          sudo mv /usr/lib/jvm             /var/tmp/_trash_jvm           2>/dev/null || true
+          sudo mv /usr/share/swift         /var/tmp/_trash_swift         2>/dev/null || true
+          sudo mv /usr/local/share/powershell /var/tmp/_trash_pwsh      2>/dev/null || true
+          (sudo nice -n 19 ionice -c 3 rm -rf \
+            /var/tmp/_trash_dotnet /var/tmp/_trash_android /var/tmp/_trash_ghc \
+            /var/tmp/_trash_jvm /var/tmp/_trash_swift /var/tmp/_trash_pwsh \
+            /var/lib/docker /var/cache/snapd /home/linuxbrew \
+          ) &
+          mkdir -p /dev/shm/ldcache
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/lib/jvm \
+                      /usr/share/swift /usr/local/share/powershell /var/lib/docker \
+                      /var/cache/snapd /home/linuxbrew /usr/share/miniconda
+          df -h
+          wait
+
+      - name: "Setup swap space"
+        run: |
+          sudo swapoff /mnt/swapfile 2>/dev/null || true
+          sudo rm -f /mnt/swapfile
+          sudo fallocate -l 24G /mnt/swapfile
+          sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile
+          sudo swapon /mnt/swapfile
+          free -h
+          df -h
+
+      - name: "Tune swappiness"
+        run: sudo sysctl -w vm.swappiness=80
+
+      - name: "Build kernel (6.1.187 + Stryker gate, KSUNEXT+SUSFS)"
+        run: bash build.sh
+
+      - name: "Upload AnyKernel3 ZIP"
+        uses: actions/upload-artifact@v7
+        with:
+          name: stryker-gate-6.1.187-ksunext-susfs
+          path: post-stage/*.zip
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
