@@ -6,7 +6,14 @@
 # Patch source: https://github.com/WildKernels/kernel_patches
 # ======================================================
 
+BBRV3_JSD_BASE="https://cdn.jsdelivr.net/gh/WildKernels/kernel_patches@main/common/bbrv3"
 BBRV3_PATCHES_BASE="https://github.com/WildKernels/kernel_patches/raw/main/common/bbrv3"
+bbrv3_fetch() {
+    local name="$1"
+    local -a opts=(-LSs --fail --retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 30 --max-time 120)
+    curl "${opts[@]}" "${BBRV3_JSD_BASE}/${name}" && return 0
+    curl "${opts[@]}" "${BBRV3_PATCHES_BASE}/${name}"
+}
 
 case "${KERNEL_VERSION}" in
     5.10) BBRV3_PATCH="0001-net-tcp-backport-BBRv3-to-android12-5.10.patch" ;;
@@ -19,8 +26,7 @@ esac
 log "🚀 Applying BBRv3 patch (${BBRV3_PATCH})..."
 cd "${KERNEL_SRC}"
 
-PATCH_CONTENT=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
-    "${BBRV3_PATCHES_BASE}/${BBRV3_PATCH}") \
+PATCH_CONTENT=$(bbrv3_fetch "${BBRV3_PATCH}") \
     || error "BBRv3: failed to download patch!"
 
 [ -n "$PATCH_CONTENT" ] || error "BBRv3: downloaded patch is empty!"
@@ -47,13 +53,11 @@ EOF
 fi
 
 if [ "${KERNEL_VERSION}" = "5.10" ]; then
-    SYSCTL_PATCH=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
-        "${BBRV3_PATCHES_BASE}/sysctl_add_proc_dou8vec_minmax.patch") || true
+    SYSCTL_PATCH=$(bbrv3_fetch "sysctl_add_proc_dou8vec_minmax.patch") || true
     if [ -n "$SYSCTL_PATCH" ]; then
         if ! grep -qF 'int proc_dou8vec_minmax(' "${KERNEL_SRC}/include/linux/sysctl.h" 2>/dev/null; then
             echo "$SYSCTL_PATCH" | patch -p1 --forward --no-backup-if-mismatch || true
-            SYSCTL_FIX=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
-                "${BBRV3_PATCHES_BASE}/sysctl_fix_data-races_in_proc_dou8vec_minmax.patch") || true
+            SYSCTL_FIX=$(bbrv3_fetch "sysctl_fix_data-races_in_proc_dou8vec_minmax.patch") || true
             [ -n "$SYSCTL_FIX" ] && echo "$SYSCTL_FIX" | patch -p1 --forward --no-backup-if-mismatch || true
         fi
     fi

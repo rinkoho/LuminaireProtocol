@@ -6,14 +6,29 @@
 # Repo: https://github.com/mrcxlinux/kernel_patches
 # Source: https://github.com/torvalds/linux (v6.15)
 
-LZ4ZSTD_PATCH_BASE="https://raw.githubusercontent.com/mrcxlinux/kernel_patches/main/zram"
-ZSTD_SRC_BASE="https://raw.githubusercontent.com/torvalds/linux/v6.15"
+LZ4ZSTD_JSD_BASE="https://cdn.jsdelivr.net/gh/mrcxlinux/kernel_patches@main/zram"
+LZ4ZSTD_RAW_BASE="https://raw.githubusercontent.com/mrcxlinux/kernel_patches/main/zram"
+ZSTD_JSD_BASE="https://cdn.jsdelivr.net/gh/torvalds/linux@v6.15"
+ZSTD_RAW_BASE="https://raw.githubusercontent.com/torvalds/linux/v6.15"
+lz4zstd_fetch() {
+    local out="$1"; shift
+    local -a opts=(-LSs --fail --retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 30 --max-time 120)
+    local url
+    for url in "$@"; do
+        if [ "$out" = "-" ]; then
+            curl "${opts[@]}" "$url" && return 0
+        else
+            curl "${opts[@]}" -o "$out" "$url" && return 0
+        fi
+    done
+    return 1
+}
 cd "${KERNEL_SRC}"
 
 log "Downloading LZ4 patch..."
-LZ4_PATCH=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 "${LZ4ZSTD_PATCH_BASE}/001-lz4.patch") \
+LZ4_PATCH=$(lz4zstd_fetch - "${LZ4ZSTD_JSD_BASE}/001-lz4.patch" "${LZ4ZSTD_RAW_BASE}/001-lz4.patch") \
     || { warn "LZ4/ZSTD: failed to download 001-lz4.patch — skipping"; return 0; }
-curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 -o /tmp/lz4armv8.S "${LZ4ZSTD_PATCH_BASE}/lz4armv8.S" \
+lz4zstd_fetch /tmp/lz4armv8.S "${LZ4ZSTD_JSD_BASE}/lz4armv8.S" "${LZ4ZSTD_RAW_BASE}/lz4armv8.S" \
     || { warn "LZ4/ZSTD: failed to download lz4armv8.S — skipping"; return 0; }
 
 [ -n "$LZ4_PATCH" ] || { warn "LZ4/ZSTD: downloaded LZ4 patch is empty — skipping"; return 0; }
@@ -267,8 +282,7 @@ replace_zstd_source() {
     staging=$(mktemp -d)
     for f in "${ZSTD_FILES[@]}"; do
         mkdir -p "${staging}/$(dirname "$f")"
-        if ! curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
-                -o "${staging}/${f}" "${ZSTD_SRC_BASE}/${f}"; then
+        if ! lz4zstd_fetch "${staging}/${f}" "${ZSTD_JSD_BASE}/${f}" "${ZSTD_RAW_BASE}/${f}"; then
             warn "LZ4/ZSTD: failed to download ${f} from v6.15 — skipping ZSTD bump, keeping existing 1.4.10 source"
             rm -rf "$staging"
             return 0

@@ -7,7 +7,9 @@
 
 log "Setting up Baseband Guard (BBG)..."
 cd "${KERNEL_SRC}"
-BBG_SETUP=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
+BBG_SETUP=$(curl -LSs --fail --retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 30 --max-time 120 \
+    "https://cdn.jsdelivr.net/gh/vc-teahouse/Baseband-guard@main/setup.sh" \
+    || curl -LSs --fail --retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 30 --max-time 120 \
     "https://github.com/vc-teahouse/Baseband-guard/raw/main/setup.sh") \
     || error "BBG: failed to download setup.sh!"
 [ -n "$BBG_SETUP" ] || error "BBG: setup.sh is empty!"

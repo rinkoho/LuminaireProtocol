@@ -6,7 +6,14 @@
 # Patch source: https://github.com/WildKernels/kernel_patches
 # ======================================================
 
+NTSYNC_JSD_BASE="https://cdn.jsdelivr.net/gh/WildKernels/kernel_patches@main/common/ntsync"
 NTSYNC_PATCHES_BASE="https://github.com/WildKernels/kernel_patches/raw/main/common/ntsync"
+ntsync_fetch() {
+    local name="$1"
+    local -a opts=(-LSs --fail --retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 30 --max-time 120)
+    curl "${opts[@]}" "${NTSYNC_JSD_BASE}/${name}" && return 0
+    curl "${opts[@]}" "${NTSYNC_PATCHES_BASE}/${name}"
+}
 
 case "${KERNEL_VERSION}" in
     5.10) NTSYNC_COMPAT="ntsync_compat_android12-5.10.patch" ;;
@@ -21,8 +28,7 @@ log "🪟 Applying NTSync patches (base + ${NTSYNC_COMPAT})..."
 cd "${KERNEL_SRC}"
 
 for NTSYNC_PATCH_FILE in "ntsync_base.patch" "${NTSYNC_COMPAT}"; do
-    PATCH_CONTENT=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
-        "${NTSYNC_PATCHES_BASE}/${NTSYNC_PATCH_FILE}") \
+    PATCH_CONTENT=$(ntsync_fetch "${NTSYNC_PATCH_FILE}") \
         || error "NTSync: failed to download ${NTSYNC_PATCH_FILE}!"
 
     [ -n "$PATCH_CONTENT" ] || error "NTSync: downloaded patch ${NTSYNC_PATCH_FILE} is empty!"

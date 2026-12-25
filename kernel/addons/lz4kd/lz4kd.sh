@@ -6,7 +6,19 @@
 # Source: https://github.com/SukiSU-Ultra/SukiSU_patch (other/zram/)
 # ======================================================
 
+LZ4KD_JSD_BASE="https://cdn.jsdelivr.net/gh/SukiSU-Ultra/SukiSU_patch@main/other/zram"
 LZ4KD_RAW_BASE="https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU_patch/main/other/zram"
+lz4kd_fetch() {
+    local rel="$1" out="${2:-}"
+    local -a opts=(-LSs --fail --retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 30 --max-time 120)
+    if [ -n "$out" ]; then
+        curl "${opts[@]}" -o "$out" "${LZ4KD_JSD_BASE}/${rel}" && return 0
+        curl "${opts[@]}" -o "$out" "${LZ4KD_RAW_BASE}/${rel}"
+    else
+        curl "${opts[@]}" "${LZ4KD_JSD_BASE}/${rel}" && return 0
+        curl "${opts[@]}" "${LZ4KD_RAW_BASE}/${rel}"
+    fi
+}
 cd "${KERNEL_SRC}"
 
 log "Downloading LZ4KD source files..."
@@ -30,8 +42,7 @@ LZ4KD_FILES=(
 )
 for f in "${LZ4KD_FILES[@]}"; do
     mkdir -p "$(dirname "$f")"
-    curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
-        -o "$f" "${LZ4KD_RAW_BASE}/lz4k/${f}" \
+    lz4kd_fetch "lz4k/${f}" "$f" \
         || error "LZ4KD: failed to download ${f}!"
 done
 log "LZ4KD source files staged ✅"
@@ -43,8 +54,7 @@ esac
 
 LZ4KD_UPSTREAM_VERSION="${KERNEL_VERSION}"
 
-LZ4KD_PATCH=$(curl -LSs --fail --retry 3 --retry-all-errors --connect-timeout 30 \
-    "${LZ4KD_RAW_BASE}/zram_patch/${LZ4KD_UPSTREAM_VERSION}/lz4kd.patch") \
+LZ4KD_PATCH=$(lz4kd_fetch "zram_patch/${LZ4KD_UPSTREAM_VERSION}/lz4kd.patch") \
     || error "LZ4KD: failed to download lz4kd.patch!"
 [ -n "$LZ4KD_PATCH" ] || error "LZ4KD: downloaded patch is empty!"
 
